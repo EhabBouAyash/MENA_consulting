@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Client desk</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <header id="drag">
+    <div class="heading">
+      <p class="label">Client desk</p>
+      <h1 id="company">Ready when you are</h1>
+      <p id="subhead" class="subhead" hidden></p>
+    </div>
+    <button id="close" class="icon" type="button" title="Quit">×</button>
+  </header>
+
+  <div class="toolbar">
+    <button id="read" class="primary" type="button">Read this page</button>
+    <button id="follow" type="button">Follow</button>
+    <button id="hide" type="button">Hide</button>
+  </div>
+
+  <p id="status" class="status" role="status">Open a job, a company, or a person. Then read the page.</p>
+  <div id="actions" class="error-actions"></div>
+
+  <main id="main"></main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span class="check" aria-hidden="true">✓</span>Saved!
+  </div>
+
+  <footer>
+    <p class="keys"><span>Cmd+Shift+C read</span><span>Cmd+Shift+F follow</span><span>Cmd+Shift+H hide</span></p>
+    <p class="fine">You open the pages. This reads a picture of your screen. It does not sign in, click, or message anyone.</p>
+  </footer>
+  <script src="panel.js"></script>
+</body>
+</html>

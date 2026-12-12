@@ -1,0 +1,7 @@
+.venv/
+.env
+data/
+companies.csv
+companies.csv.tmp
+__pycache__/
+*.pyc

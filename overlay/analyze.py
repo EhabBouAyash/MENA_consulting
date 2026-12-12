@@ -1,0 +1,317 @@
+import json
+import re
+import urllib.error
+import urllib.request
+
+from errors import DeskError
+
+ABOUT_EHAB = """The user is Ehab Ayash, an AI consultant in Lebanon working with companies in the Middle East and North Africa. He builds systems for Arabic and English documents: reading scans and handwriting, pulling names, dates, amounts, and reference numbers into a spreadsheet or an internal system, answering questions from a company's own files with the source passage, and matching Arabic names that are spelled more than one way. He also builds multi-step AI agents and workflows. He can run that on the client's own servers when the files cannot leave, or in the cloud when they can. It fits legal teams, banks, compliance, and staff who retype documents. He starts with a small pilot on their real files. When AI is a poor fit, he says so."""
+
+RULES = """Never invent a person, title, email, phone number, headcount, address, or statistic. Never guess an email from a name.
+
+main_product is exactly what the company sells or builds, as specifically as the source allows: name the product or service, what it does, and who it is for. "A cloud payroll app for restaurant chains" is right. "Software" or "solutions" is wrong. Leave it empty if the source does not say.
+
+about is two to four sentences: what the company does and its mission, in plain words, taken from what the source says.
+
+leverage is one to three sentences: the specific thing Ehab could offer this company that would get their attention, tied to something real in the source. Name the workflow and the result. If there is no honest angle, say so plainly.
+
+fit is about Ehab's work, not about whether the company is impressive:
+- high: documents, Arabic, compliance, legal, banking, back-office operations, or work that is mostly reading and retyping files
+- medium: a real operational pain, but documents are not clearly the center of it
+- low: no visible connection to that work
+- unclear: not enough information"""
+
+SCREEN_SYSTEM = f"""You read one screenshot of a computer screen. The user is researching a possible client and is browsing the page himself, usually on LinkedIn. You only see this one picture. You do not browse, click, or message anyone.
+
+{ABOUT_EHAB}
+
+Return one JSON object. Use only text visible in the picture and facts already in the notes. If no person is visible, return an empty people list. In look_next you may name a role to go find, such as operations or compliance, but that role is not a person.
+
+company is the organisation, never a person's name and never LinkedIn. On a profile, use the employer if it is visible, otherwise leave company empty. role is the job title on a job post, otherwise empty. website is the company's own site only when a URL is visible on screen. Leave it empty if you only see LinkedIn. Never invent a domain.
+
+location is the company's headquarters as shown, such as "New York, NY". employees is the company size as written, such as "51-200 employees". email and phone only when written on screen.
+
+{RULES}
+
+outreach is a short draft note in Ehab's voice, first person, four to six sentences, plain, tied to a specific fact on screen. No buzzwords and no pretend familiarity. Leave it empty when fit is low. look_next is one sentence telling him what to click or scroll next. If the LinkedIn page does not show how the company actually works, and a company website is visible, tell him to open the About tab where the website is listed. If the picture is not a company, job, or person, say what is on screen and set fit to unclear.
+
+If the notes already describe this organisation and the picture adds nothing material, set nothing_new to true and leave the other fields as they are. same_company is true when the picture is still that organisation.
+"""
+
+SCREEN_KEYS = """Return JSON with these keys:
+same_company (boolean),
+nothing_new (boolean),
+company (string),
+page_type (job, company, person, or other),
+role (string),
+what_they_do (string),
+about (string),
+main_product (string),
+website (string),
+location (string),
+employees (string),
+email (string),
+phone (string),
+fit (high, medium, low, or unclear),
+fit_reason (string),
+signals (array of short strings),
+people (array of objects with name, title, and why),
+facts (array of short strings),
+leverage (string),
+outreach (string),
+look_next (string).
+"""
+
+SITE_SYSTEM = f"""You read text taken from a company's own website: the homepage and a few of its about, product, and contact pages. The user is researching this company as a possible client.
+
+{ABOUT_EHAB}
+
+Return one JSON object. Use only the website text and the notes. The website is the best source for about and main_product, so be specific there.
+
+email must be copied exactly from the list of emails found on the site, or left empty. phone must be copied exactly from the list of phone numbers found on the site, or left empty. Prefer a general business, sales, or partnerships address over a support or careers one. people lists only names written on the site, with their title, such as a leadership page. location is the headquarters if the site states it.
+
+{RULES}
+
+facts are short, concrete things the site says that matter for a pitch: industries served, clients named, offices, scale, technology they mention. signals are reasons this company might need Ehab's work. look_next is one sentence telling the user what to check next, if anything.
+"""
+
+SITE_KEYS = """Return JSON with these keys:
+what_they_do (string),
+about (string),
+main_product (string),
+location (string),
+employees (string),
+email (string),
+phone (string),
+fit (high, medium, low, or unclear),
+fit_reason (string),
+signals (array of short strings),
+people (array of objects with name, title, and why),
+facts (array of short strings),
+leverage (string),
+look_next (string).
+"""
+
+FINAL_SYSTEM = f"""You turn research notes about one company into a single row for a prospect list. Everything you need is in the notes. Use nothing else.
+
+{ABOUT_EHAB}
+
+{RULES}
+
+outreach_message is the first message Ehab sends. Write it in his voice, first person, 90 to 140 words, with a greeting and a sign-off of "Ehab". Open with one specific, true detail about the company from the notes. Then name the concrete thing he could do for them, from leverage, and what it would save them. Offer a small pilot on their real documents or a short call. Mention the Middle East or Arabic only if the company works there or in Arabic. Plain words. No buzzwords, no flattery, no claims about results you cannot see in the notes, no invented names. If the notes name a person with a relevant title, you may address them; otherwise use a neutral greeting. Do not include an email address or phone number in the message.
+
+Return one JSON object with these keys: about (string), main_product (string), leverage (string), outreach_message (string).
+"""
+
+
+def parse_model_json(text):
+    raw = (text or "").strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw)
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        start, end = raw.find("{"), raw.rfind("}")
+        if start < 0 or end <= start:
+            raise DeskError("json", "The model sent an unreadable answer. Try again.")
+        try:
+            data = json.loads(raw[start : end + 1])
+        except json.JSONDecodeError as err:
+            raise DeskError("json", "The model sent an unreadable answer. Try again.") from err
+    if not isinstance(data, dict):
+        raise DeskError("json", "The model sent an unreadable answer. Try again.")
+    return data
+
+
+NOTE_KEYS = (
+    "company",
+    "page_type",
+    "role",
+    "what_they_do",
+    "about",
+    "main_product",
+    "website",
+    "location",
+    "employees",
+    "email",
+    "phone",
+    "fit",
+    "fit_reason",
+    "signals",
+    "people",
+    "facts",
+    "leverage",
+    "outreach",
+    "look_next",
+)
+
+
+def _notes_json(item):
+    return json.dumps({key: (item or {}).get(key) for key in NOTE_KEYS}, ensure_ascii=False)
+
+
+def _prior_text(prior):
+    if not prior:
+        return "No notes yet. This is the first picture."
+    return "Notes so far:\n" + _notes_json(prior)
+
+
+def _request(config, body):
+    payload = json.dumps(body).encode("utf-8")
+    request = urllib.request.Request(
+        f"{config.base_url}/chat/completions",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {config.api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            return response.status, json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(detail)
+            message = parsed.get("error", {}).get("message") or detail
+        except json.JSONDecodeError:
+            message = detail or err.reason
+        return err.code, {"error": {"message": str(message)[:500]}}
+    except urllib.error.URLError as err:
+        raise DeskError("model", f"Could not reach the model provider. {err.reason}") from err
+    except TimeoutError as err:
+        raise DeskError("model", "The model took too long. Try again.") from err
+
+
+def _message(payload):
+    error = payload.get("error") if isinstance(payload, dict) else None
+    if isinstance(error, dict):
+        return str(error.get("message") or "")
+    return ""
+
+
+def _chat(config, messages, max_tokens, reasoning="none"):
+    if not config.api_key:
+        raise DeskError(
+            "no_key",
+            "Add an API key to overlay/.env, save the file, and relaunch. Each read sends a picture of the screen to that provider.",
+        )
+    body = {
+        "model": config.model,
+        "messages": messages,
+        "max_completion_tokens": max_tokens,
+        "response_format": {"type": "json_object"},
+        "reasoning_effort": reasoning,
+    }
+    # gpt-6-luna only accepts temperature when reasoning is off.
+    if reasoning == "none":
+        body["temperature"] = 0.2
+
+    for _ in range(5):
+        status, payload = _request(config, body)
+        if status < 300:
+            break
+        message = _message(payload) or f"The model request failed ({status})."
+        lowered = message.lower()
+        if status == 401:
+            raise DeskError("auth", "The API key was rejected. Check overlay/.env and relaunch.")
+        if status == 429:
+            raise DeskError("rate", "The model provider is busy. Wait a moment, then try again.")
+        if "response_format" in lowered and "response_format" in body:
+            body.pop("response_format")
+            continue
+        if "reasoning" in lowered and "reasoning_effort" in body:
+            body.pop("reasoning_effort")
+            continue
+        if "temperature" in lowered and "temperature" in body:
+            body.pop("temperature")
+            continue
+        if "max_completion_tokens" in lowered and "max_completion_tokens" in body:
+            body["max_tokens"] = body.pop("max_completion_tokens")
+            continue
+        raise DeskError("model", f"{config.model}: {message}")
+    else:
+        raise DeskError("model", f"{config.model} kept rejecting the request.")
+
+    try:
+        content = payload["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as err:
+        raise DeskError("json", "The model sent an unreadable answer. Try again.") from err
+    if isinstance(content, list):
+        content = "\n".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return parse_model_json(content)
+
+
+def read_page(config, image_b64, prior):
+    messages = [
+        {"role": "system", "content": SCREEN_SYSTEM},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": _prior_text(prior) + "\n\n" + SCREEN_KEYS},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{image_b64}", "detail": config.detail},
+                },
+            ],
+        },
+    ]
+    return _chat(config, messages, max_tokens=2500)
+
+
+def read_site(config, item, site):
+    pages = "\n\n".join(
+        f"PAGE {page['url']}\nTitle: {page['title']}\nDescription: {page['description']}\n{page['text']}"
+        for page in site["pages"]
+    )
+    user = (
+        f"Notes so far:\n{_notes_json(item)}\n\n"
+        f"Emails found on the site: {json.dumps(site['emails'])}\n"
+        f"Phone numbers found on the site: {json.dumps(site['phones'], ensure_ascii=False)}\n\n"
+        f"Website text:\n{pages}\n\n{SITE_KEYS}"
+    )
+    update = _chat(
+        config,
+        [{"role": "system", "content": SITE_SYSTEM}, {"role": "user", "content": user}],
+        max_tokens=2500,
+    )
+    # The model may only pick contact details that were really on the site.
+    emails = {email.lower() for email in site["emails"]}
+    if str(update.get("email") or "").strip().lower() not in emails:
+        update["email"] = ""
+    phones = {re.sub(r"\D", "", phone) for phone in site["phones"]}
+    if re.sub(r"\D", "", str(update.get("phone") or "")) not in phones:
+        update["phone"] = ""
+    for key in ("company", "website", "nothing_new", "same_company", "page_type", "role"):
+        update.pop(key, None)
+    return update
+
+
+def finalize(config, item):
+    user = f"Research notes:\n{_notes_json(item)}"
+    return _chat(
+        config,
+        [{"role": "system", "content": FINAL_SYSTEM}, {"role": "user", "content": user}],
+        max_tokens=4000,
+        reasoning="low",
+    )
+
+
+def run_tests():
+    sample = parse_model_json('```json\n{"company": "Acme", "fit": "high"}\n```')
+    assert sample["company"] == "Acme"
+    wrapped = parse_model_json('Here you go:\n{"company": "Beta"}\nThanks')
+    assert wrapped["company"] == "Beta"
+    try:
+        parse_model_json("no json here")
+    except DeskError as err:
+        assert err.code == "json"
+    else:
+        raise AssertionError("expected a json error")
+    print("analyze: ok")
+
+
+if __name__ == "__main__":
+    run_tests()
