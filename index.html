@@ -18,11 +18,11 @@
         <span></span><span></span><span></span>
       </button>
       <nav id="nav-links" class="nav-links">
-        <a href="#services">Services</a>
-        <a href="#fit">Find your setup</a>
-        <a href="#offers">Work with us</a>
-        <a href="#about">About</a>
-        <a href="#contact">Contact</a>
+        <a href="#services" data-text="Services">Services</a>
+        <a href="#fit" data-text="Find your setup">Find your setup</a>
+        <a href="#offers" data-text="Work with us">Work with us</a>
+        <a href="#about" data-text="About">About</a>
+        <a href="#contact" data-text="Contact">Contact</a>
       </nav>
     </div>
   </header>
@@ -30,20 +30,38 @@
   <main id="top">
     <section class="hero">
       <div class="container">
-        <p class="label">AI consulting &amp; automation · MENA</p>
-        <h1>AI built around your constraints, not a template.</h1>
-        <p class="lead">
-          We design and build AI systems that fit how your company actually works: where your data
-          is allowed to live, what you can spend, which languages your documents are in, and who will use it.
-        </p>
-        <p class="mono-line">Arabic &amp; English documents · on your servers or in the cloud</p>
-        <div class="actions">
-          <a href="#contact" class="btn btn-primary btn-highlight-blue">Discuss a project</a>
-          <a href="#fit" class="btn btn-secondary btn-highlight-gold">Find your setup <span aria-hidden="true">↓</span></a>
-          <a href="#pilot" class="pilot-note">
-            <span class="pilot-dot" aria-hidden="true"></span>
-            <span><strong>1-week paid pilot</strong> · credited toward the build</span>
-          </a>
+        <div class="hero-top">
+          <div class="hero-copy">
+            <p class="label">AI consulting &amp; automation · MENA</p>
+            <h1>AI built around your constraints, not a template.</h1>
+            <p class="lead">
+              We design and build AI systems that fit how your company actually works: where your data
+              is allowed to live, what you can spend, which languages your documents are in, and who will use it.
+            </p>
+            <p class="mono-line">Arabic &amp; English documents · on your servers or in the cloud</p>
+            <div class="actions">
+              <a href="#contact" class="btn btn-primary btn-highlight-blue">Discuss a project</a>
+              <a href="#fit" class="btn btn-secondary btn-highlight-gold">Find your setup <span aria-hidden="true">↓</span></a>
+              <a href="#pilot" class="pilot-note">
+                <span class="pilot-dot" aria-hidden="true"></span>
+                <span><strong>1-week paid pilot</strong> · credited toward the build</span>
+              </a>
+            </div>
+          </div>
+
+          <figure class="hero-portrait">
+            <div class="portrait-frame">
+              <img src="ehab.jpg" alt="Ehab Ayash" onerror="this.hidden=true; this.nextElementSibling.hidden=false;" />
+              <div class="portrait-placeholder" hidden>
+                <span class="portrait-initials" aria-hidden="true">EA</span>
+                <span class="portrait-hint">Add <code>ehab.jpg</code></span>
+              </div>
+            </div>
+            <figcaption>
+              <strong>Ehab Ayash</strong>
+              <span>Founder · AI Engineering</span>
+            </figcaption>
+          </figure>
         </div>
 
         <ul class="focus-row">
@@ -164,7 +182,7 @@
 
     <section id="offers" class="section">
       <div class="container">
-        <h2>Ways to work with us</h2>
+        <h2>Ways to work with my team</h2>
         <p class="section-lead">
           Consulting and automation to get the system live. Ongoing care afterwards, so the AI upkeep
           doesn't land on your developers. Every engagement starts with a 1-week fixed-price pilot on
@@ -219,8 +237,8 @@
     <section id="about" class="section section-rule">
       <div class="container about">
         <div>
-          <h2>About</h2>
-          <p class="about-lead">Production AI engineered around real document workflows, reliable retrieval, and practical model choices.</p>
+          <h2>About us</h2>
+          <p class="about-lead">A team of engineers who ship production AI, and pick the setup to match each client.</p>
           <p>
             Our background is in production AI for legal records—extracting structured fields from dense
             Arabic and English filings and building document search that teams rely on in daily work.
@@ -228,7 +246,7 @@
           <p>
             Built for teams with strict data rules and heavy Arabic and English paperwork—starting with
             legal, and extending naturally to compliance and financial operations. Based in Lebanon and
-            working across MENA since 2023, we also help teams tackling extensive document search,
+            working across MENA since 2023, our engineers also help teams tackling extensive document search,
             relevant data retrieval, and selecting or self-hosting the right models for systems that hold up in production.
           </p>
         </div>

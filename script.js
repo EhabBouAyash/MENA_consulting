@@ -14,6 +14,55 @@ navLinks.querySelectorAll("a").forEach((link) =>
   })
 );
 
+// Highlight active navigation link on scroll
+const sectionLinks = Array.from(navLinks.querySelectorAll('a[href^="#"]'))
+  .map((link) => {
+    const section = document.querySelector(link.getAttribute("href"));
+    return section ? { link, section } : null;
+  })
+  .filter(Boolean);
+
+function updateActiveNav() {
+  const scrollBottom = window.innerHeight + window.scrollY;
+  const pageHeight = document.documentElement.scrollHeight;
+  let activeLink = null;
+
+  if (scrollBottom >= pageHeight - 8 && sectionLinks.length) {
+    activeLink = sectionLinks[sectionLinks.length - 1].link;
+  } else {
+    const triggerY = Math.min(window.innerHeight * 0.3, 220);
+    for (const { link, section } of sectionLinks) {
+      if (section.getBoundingClientRect().top <= triggerY) {
+        activeLink = link;
+      }
+    }
+  }
+
+  for (const { link } of sectionLinks) {
+    const isActive = link === activeLink;
+    link.classList.toggle("active", isActive);
+    if (isActive) {
+      link.setAttribute("aria-current", "location");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+}
+
+let navTicking = false;
+function onScrollNav() {
+  if (navTicking) return;
+  navTicking = true;
+  window.requestAnimationFrame(() => {
+    updateActiveNav();
+    navTicking = false;
+  });
+}
+
+window.addEventListener("scroll", onScrollNav, { passive: true });
+window.addEventListener("resize", onScrollNav);
+updateActiveNav();
+
 // Fit explorer: a rough, rule-based starting point. Not a quote.
 const form = document.getElementById("fit-form");
 const result = document.getElementById("fit-result");
