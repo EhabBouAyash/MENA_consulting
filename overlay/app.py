@@ -633,10 +633,24 @@ class Desk:
         return self.snapshot()
 
     def quit(self):
+        """Stop background work, let the button click finish, then close.
+
+        Closing inside this call freezes the panel: the click is still waiting
+        for a reply, and tearing the window down at the same time leaves both
+        sides waiting on each other.
+        """
         self.shutdown()
-        if window is not None:
-            window.destroy()
+        in_background(self._close_when_idle)
         return None
+
+    def _close_when_idle(self):
+        time.sleep(0.25)
+        if window is None:
+            return
+        try:
+            window.destroy()
+        except Exception as err:
+            print(f"client desk: {err}", file=sys.stderr)
 
     def shutdown(self):
         self.follow = False

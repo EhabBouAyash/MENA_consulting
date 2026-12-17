@@ -265,7 +265,10 @@ actions.addEventListener("click", (event) => {
 readBtn.addEventListener("click", () => call("read_page"));
 followBtn.addEventListener("click", () => call("toggle_follow"));
 hideBtn.addEventListener("click", () => call("hide_panel"));
-document.getElementById("close").addEventListener("click", () => call("quit"));
+document.getElementById("close").addEventListener("click", (event) => {
+  event.currentTarget.disabled = true;
+  call("quit");
+});
 
 drag.addEventListener("mousedown", (event) => {
   if (event.target.closest("button")) return;
