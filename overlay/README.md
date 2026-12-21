@@ -4,7 +4,7 @@ A panel that sits on top of your screen while you look for clients. You open the
 
 When the company's own website shows up on screen, the panel reads that website too: the homepage and up to five of its about, product, team, and contact pages. It follows the site's robots.txt and skips sites that ask automated readers to stay out. Once a company has its name, about section, main product, and website read, the panel writes a final outreach message and saves the company to `companies.csv` in this folder.
 
-It does not sign in to LinkedIn, call LinkedIn, click, scroll, or message anyone. The screenshot and website text are sent to the model named in `.env` and are not kept.
+It does not sign in to LinkedIn, call LinkedIn, click, scroll, or message anyone. When you press Send or Read, the screen text (or, for pages with almost no text, a screenshot) and website text are sent to the model named in `.env` and are not kept.
 
 ## Setup
 
@@ -25,7 +25,7 @@ macOS will ask for two permissions:
 
 Shortcuts, while the panel is running:
 
-- Cmd+Shift+C reads the page
+- Cmd+Shift+C reads the page, or sends what Follow collected
 - Cmd+Shift+F turns Follow on or off
 - Cmd+Shift+H hides or shows the panel
 
@@ -33,13 +33,15 @@ Drag the heading to move the panel. It remembers where you left it.
 
 ## How to use it
 
-Search for roles and companies that live in paperwork: compliance, legal operations, credit admin, onboarding, claims, Arabic operations. Open a post. Read the page. Then open the company page, its About tab (where the website is listed), and its people, and read again each time. Notes for that company accumulate.
+Search for roles and companies that live in paperwork: compliance, legal operations, credit admin, onboarding, claims, Arabic operations. Turn on Follow, open a post, expand the description, and open the company's About tab (where the website is listed). Then press **Send**. Notes for that company accumulate.
 
-Follow reads again about every 10 seconds, and only while a browser is the front app and the screen has changed. Turn it off when you stop. Each read costs a model call.
+Follow does not call the model. Each time the page changes and then holds still for about a second, it reads the text in the browser window with macOS's own text recognition (English and Arabic), on your Mac, and keeps the lines it has not seen yet. The panel shows how many screens and words it has collected. **Send** (or Cmd+Shift+C) adds the current screen and sends all of it to the model as text in one request, then starts a fresh collection. **Clear** throws the collection away, for example if you moved to another company without sending. If there is almost no text on screen, such as a page that is mostly images, Send sends a picture instead. Without Follow, **Read this page** reads just the current screen.
 
 ## companies.csv
 
-Columns: `company_name`, `email`, `phone_number`, `about`, `website`, `location`, `number_of_employees`, `main_product`, `leverage`, `outreach_message`.
+Columns: `company_name`, `fit_measure`, `contacted`, `conversion`, `email`, `phone_number`, `about`, `website`, `location`, `number_of_employees`, `main_product`, `leverage`, `outreach_message`.
+
+`fit_measure` is high, medium, or low, and the panel sets it from how closely your experience matches the company's job description and services. `contacted` and `conversion` are yes or no and are yours to fill in; new rows start at "no", and the panel never overwrites them.
 
 A company saves on its own once it has a name, an about section, a main product, and, if a website was found, a finished website read. The panel shows what is still missing. Low-fit companies do not save on their own. **Save to CSV** saves the company you are looking at right away, whatever is missing.
 

@@ -5,7 +5,18 @@ import urllib.request
 
 from errors import DeskError
 
-ABOUT_EHAB = """The user is Ehab Ayash, an AI consultant in Lebanon working with companies in the Middle East and North Africa. He builds systems for Arabic and English documents: reading scans and handwriting, pulling names, dates, amounts, and reference numbers into a spreadsheet or an internal system, answering questions from a company's own files with the source passage, and matching Arabic names that are spelled more than one way. He also builds multi-step AI agents and workflows. He can run that on the client's own servers when the files cannot leave, or in the cloud when they can. It fits legal teams, banks, compliance, and staff who retype documents. He starts with a small pilot on their real files. When AI is a poor fit, he says so."""
+ABOUT_EHAB = """The user is Ehab Ayash, an AI engineer in Lebanon who runs a small AI consulting and automation practice for companies in the Middle East and North Africa. He starts with a small paid pilot on a client's real files, and says so when AI is a poor fit.
+
+His demonstrated experience, which is the only thing fit is measured against:
+- Document processing: pipelines that read PDFs and scans, including Arabic OCR, and extract, validate, and normalize names, dates, amounts, and reference numbers into spreadsheets, CSV files, or internal systems. He has run this on thousands of documents in production.
+- Language model tasks: entity extraction, summarization, classification, sentiment and intent detection, and prompt design for consistent output.
+- Search and question answering over a company's own documents (RAG): hybrid keyword and meaning-based search, reranking, and bilingual Arabic and English retrieval, including Arabic legal documents.
+- AI agents: multi-step agent workflows in LangGraph, with memory and retrieval.
+- Models: choosing, evaluating, and running open-source language models on the client's own servers (vLLM, Ollama), or using hosted model APIs such as Claude or OpenAI.
+- Backend and data work: Python services and REST APIs on Linux servers (Flask, Gunicorn, Nginx, Redis, systemd), ETL scripts, web scrapers, data cleaning, and data migration into SQL databases.
+- He writes most of his code with AI coding tools, so an unfamiliar programming language, library, or framework is not a limit on its own.
+
+He is not proficient in building, running, or maintaining systems on cloud platforms such as AWS, Azure, or Google Cloud, or in administering enterprise platforms such as Salesforce, SAP, or ServiceNow. Calling a hosted model API as one small part of a system is fine; owning or maintaining infrastructure on those platforms is not his work."""
 
 RULES = """Never invent a person, title, email, phone number, headcount, address, or statistic. Never guess an email from a name.
 
@@ -15,17 +26,18 @@ about is two to four sentences: what the company does and its mission, in plain 
 
 leverage is one to three sentences: the specific thing Ehab could offer this company that would get their attention, tied to something real in the source. Name the workflow and the result. If there is no honest angle, say so plainly.
 
-fit is about Ehab's work, not about whether the company is impressive:
-- high: documents, Arabic, compliance, legal, banking, back-office operations, or work that is mostly reading and retyping files
-- medium: a real operational pain, but documents are not clearly the center of it
-- low: no visible connection to that work
-- unclear: not enough information"""
+fit measures how strongly Ehab's demonstrated experience overlaps with the work this company needs. Compare only two things: his experience as listed above, and what the source says about the job description and the services or products the company provides. Nothing else is evidence. Industry, size, country, reputation, or the idea that the company "could use AI" does not count. Never raise fit on a hunch, a guess about hidden needs, or a vague link such as "they probably handle documents" or "they are a tech company".
+- high: the source names concrete tasks that his experience covers directly, and that kind of task is most of the core work. Also high when the named work is simple, well defined, and easy for him to deliver and keep running, such as a small Python automation, a scraper, a data-cleaning or spreadsheet job, or a basic question-answering bot over documents, even if it is outside his specialty.
+- medium: a real, named overlap, but it covers only part of the work, or the rest needs skills outside his experience.
+- low: little or no named overlap, an overlap that is only a vague link, or core work that is building, running, or maintaining systems on AWS, Azure, Google Cloud, or another platform he is not proficient in.
+- unclear: the source does not show a job description or what the company provides.
+Work that requires maintaining systems built on AWS, Azure, Google Cloud, or a similar platform he is not proficient in is never high: at most medium when that platform work is a small part, and low when it is central. A language, library, or framework he has not used does not lower fit, since he builds with AI coding tools. When torn between two levels, choose the lower one.
 
-SCREEN_SYSTEM = f"""You read one screenshot of a computer screen. The user is researching a possible client and is browsing the page himself, usually on LinkedIn. You only see this one picture. You do not browse, click, or message anyone.
+fit_reason is one or two sentences. Name the specific task from the source and the part of his experience that matches it. For medium or low, say what is missing or which platform holds it back."""
 
-{ABOUT_EHAB}
+PAGE_BODY = f"""{ABOUT_EHAB}
 
-Return one JSON object. Use only text visible in the picture and facts already in the notes. If no person is visible, return an empty people list. In look_next you may name a role to go find, such as operations or compliance, but that role is not a person.
+Return one JSON object. Use only text in the SOURCE and facts already in the notes. If no person is visible, return an empty people list. In look_next you may name a role to go find, such as operations or compliance, but that role is not a person.
 
 company is the organisation, never a person's name and never LinkedIn. On a profile, use the employer if it is visible, otherwise leave company empty. role is the job title on a job post, otherwise empty. website is the company's own site only when a URL is visible on screen. Leave it empty if you only see LinkedIn. Never invent a domain.
 
@@ -33,10 +45,29 @@ location is the company's headquarters as shown, such as "New York, NY". employe
 
 {RULES}
 
-outreach is a short draft note in Ehab's voice, first person, four to six sentences, plain, tied to a specific fact on screen. No buzzwords and no pretend familiarity. Leave it empty when fit is low. look_next is one sentence telling him what to click or scroll next. If the LinkedIn page does not show how the company actually works, and a company website is visible, tell him to open the About tab where the website is listed. If the picture is not a company, job, or person, say what is on screen and set fit to unclear.
+outreach is a short draft note in Ehab's voice, first person, four to six sentences, plain, tied to a specific fact on screen. No buzzwords and no pretend familiarity. Leave it empty when fit is low. look_next is one sentence telling him what to click or scroll next. If the LinkedIn page does not show how the company actually works, and a company website is visible, tell him to open the About tab where the website is listed. If the SOURCE is not a company, job, or person, say what is on screen and set fit to unclear.
 
-If the notes already describe this organisation and the picture adds nothing material, set nothing_new to true and leave the other fields as they are. same_company is true when the picture is still that organisation.
+If the notes already describe this organisation and the SOURCE adds nothing material, set nothing_new to true and leave the other fields as they are. same_company is true when the SOURCE is still that organisation.
 """
+
+SCREEN_SYSTEM = (
+    "You read one screenshot of a computer screen. The user is researching a possible client and is browsing "
+    "the page himself, usually on LinkedIn. You only see this one picture. You do not browse, click, or message anyone.\n\n"
+    + PAGE_BODY.replace("SOURCE", "picture")
+)
+
+TEXT_SYSTEM = (
+    "You read text taken from a computer screen by text recognition. The user is researching a possible client "
+    "and is browsing himself, usually on LinkedIn: a job post, its full description, and the company's About tab. "
+    "The text was collected from several screens as he scrolled and clicked, in the order he saw it, with repeated "
+    "lines removed. It includes stray words from menus, tabs, buttons, sidebars, and ads; ignore those. If it "
+    "covers more than one organisation, describe the one most of the text is about. You do not browse, "
+    "click, or message anyone.\n\n"
+    + PAGE_BODY.replace("SOURCE", "screen text")
+)
+
+# The screen text sent in one request; about 10,000 tokens.
+TEXT_LIMIT = 40000
 
 SCREEN_KEYS = """Return JSON with these keys:
 same_company (boolean),
@@ -100,7 +131,9 @@ FINAL_SYSTEM = f"""You turn research notes about one company into a single row f
 
 outreach_message is the first message Ehab sends. Write it in his voice, first person, 90 to 140 words, with a greeting and a sign-off of "Ehab". Open with one specific, true detail about the company from the notes. Then name the concrete thing he could do for them, from leverage, and what it would save them. Offer a small pilot on their real documents or a short call. Mention the Middle East or Arabic only if the company works there or in Arabic. Plain words. No buzzwords, no flattery, no claims about results you cannot see in the notes, no invented names. If the notes name a person with a relevant title, you may address them; otherwise use a neutral greeting. Do not include an email address or phone number in the message.
 
-Return one JSON object with these keys: about (string), main_product (string), leverage (string), outreach_message (string).
+fit_measure is your final fit judgment from the notes, using the fit rules above, and must be exactly high, medium, or low. If the notes do not show the company's needs or services clearly enough to prove a strong overlap, it is not high. If fit_measure is low, leave outreach_message empty.
+
+Return one JSON object with these keys: about (string), main_product (string), leverage (string), fit_measure (high, medium, or low), fit_reason (string), outreach_message (string).
 """
 
 
@@ -153,7 +186,7 @@ def _notes_json(item):
 
 def _prior_text(prior):
     if not prior:
-        return "No notes yet. This is the first picture."
+        return "No notes yet. This is the first read."
     return "Notes so far:\n" + _notes_json(prior)
 
 
@@ -196,7 +229,7 @@ def _chat(config, messages, max_tokens, reasoning="none"):
     if not config.api_key:
         raise DeskError(
             "no_key",
-            "Add an API key to overlay/.env, save the file, and relaunch. Each read sends a picture of the screen to that provider.",
+            "Add an API key to overlay/.env, save the file, and relaunch. Each read sends what is on your screen to that provider.",
         )
     body = {
         "model": config.model,
@@ -259,6 +292,15 @@ def read_page(config, image_b64, prior):
         },
     ]
     return _chat(config, messages, max_tokens=2500)
+
+
+def read_text(config, text, prior):
+    user = f"{_prior_text(prior)}\n\nScreen text:\n{text[:TEXT_LIMIT]}\n\n{SCREEN_KEYS}"
+    return _chat(
+        config,
+        [{"role": "system", "content": TEXT_SYSTEM}, {"role": "user", "content": user}],
+        max_tokens=2500,
+    )
 
 
 def read_site(config, item, site):

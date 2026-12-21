@@ -196,8 +196,16 @@ def apply_final(item, final):
         text = clip(final.get(key), limit)
         if text:
             item[key] = text
+    measure = norm_fit(final.get("fit_measure"))
+    if measure != "unclear":
+        item["fit"] = measure
+        reason = clip(final.get("fit_reason"), 320)
+        if reason:
+            item["fit_reason"] = reason
     message = str(final.get("outreach_message") or "").strip()
-    if message:
+    if item.get("fit") == "low":
+        item["outreach"] = ""
+    elif message:
         item["outreach"] = message[:2000]
     item["saved_sig"] = save_signature(item)
     item["saved_at"] = now_iso()
@@ -207,6 +215,8 @@ def apply_final(item, final):
 def csv_row(item):
     return {
         "company_name": item.get("company", ""),
+        # Without enough evidence for an overlap, the company is not a fit yet.
+        "fit_measure": item.get("fit") if item.get("fit") in {"high", "medium", "low"} else "low",
         "email": item.get("email", ""),
         "phone_number": item.get("phone", ""),
         "about": item.get("about", ""),
@@ -666,6 +676,10 @@ def run_tests():
     _check(save_signature(bank) == sig, "rewording does not trigger another save")
     row = csv_row(bank)
     _check(row["company_name"] == "Acme Bank SAL" and row["number_of_employees"] == "501-1,000 employees", row)
+    _check(row["fit_measure"] == "high" and "contacted" not in row, row)
+    apply_final(bank, {"fit_measure": "low", "fit_reason": "Core work is AWS upkeep.", "outreach_message": "Hi"})
+    _check(bank["fit"] == "low" and bank["outreach"] == "", "a low final fit clears the message")
+    _check(csv_row(bank)["fit_measure"] == "low", csv_row(bank))
 
     removed = remove_person(state, "acme-bank", "Rami Haddad")
     _check(len(removed["people"]) == 1, removed["people"])

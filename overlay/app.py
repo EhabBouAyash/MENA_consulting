@@ -21,7 +21,16 @@ import website
 from config import COMPANIES_PATH, ENV_PATH, NOTES_PATH, WINDOW_PATH, load_config
 from errors import DeskError
 
+# Follow reads once the page has held still this long after a scroll, click, or page change.
+SETTLE_SECONDS = 1.2
+GLANCE_SECONDS = 0.5
+# Read anyway when something on the page never stops moving, such as a video.
+MOVING_LIMIT_SECONDS = 8
+# Used only when the quick screen check is unavailable.
 FOLLOW_SECONDS = 10
+NOT_IN_BROWSER = "Follow is on. Click the browser to keep collecting."
+# Below this, the screen text is too thin to read, so a picture is sent instead.
+MIN_TEXT_WORDS = 20
 HOTKEY_GAP = 0.4
 BROWSERS = {
     "google chrome",
@@ -181,10 +190,15 @@ class Desk:
         self.site_awake = False
         self.saving = set()
         self.saved_tick = 0
-        self.last_hash = None
+        self.collected = []
+        self.collected_keys = set()
+        self.collected_screens = 0
+        self.collected_full = False
         self.pos = None
         self.last_hotkey = 0.0
         self.last_finished = 0.0
+        self.read_view = None
+        self.panel_id = None
         self.stop = threading.Event()
 
     # Panel state
@@ -212,6 +226,7 @@ class Desk:
                 "saving": bool(viewing and viewing in self.saving),
                 "saved_tick": self.saved_tick,
                 "history": history[:20],
+                "collected": {"screens": self.collected_screens, "words": self._collected_words()},
             }
             return json.loads(json.dumps(snap, ensure_ascii=False))
 
@@ -246,7 +261,9 @@ class Desk:
 
     def request(self, source):
         with self.lock:
-            self.pending = source
+            # A pending send must not be swapped for a quick collect.
+            if not (source == "collect" and self.pending == "manual"):
+                self.pending = source
             if self.worker_awake:
                 return
             self.worker_awake = True
@@ -263,41 +280,120 @@ class Desk:
             self.capture(source)
 
     def capture(self, source):
-        if source == "follow" and not self.follow:
-            return
-        if source == "follow" and not browser_in_front():
-            self.set_status("Follow is on. Click the browser to keep reading.")
-            return
+        if source == "collect":
+            self.collect()
+        else:
+            self.send()
 
+    # Collected screen text
+
+    def _add_lines(self, lines):
+        """Keep lines not seen since the last send. Returns how many were new."""
+        added = 0
+        with self.lock:
+            size = sum(len(line) + 1 for line in self.collected)
+            for line in lines:
+                key = line.casefold()
+                if len(key) < 2 or key in self.collected_keys:
+                    continue
+                if size + len(line) + 1 > analyze.TEXT_LIMIT:
+                    self.collected_full = True
+                    break
+                self.collected_keys.add(key)
+                self.collected.append(line)
+                size += len(line) + 1
+                added += 1
+            if added:
+                self.collected_screens += 1
+        return added
+
+    def _collected_words(self):
+        with self.lock:
+            return sum(len(line.split()) for line in self.collected)
+
+    def _clear_collected(self):
+        with self.lock:
+            self.collected = []
+            self.collected_keys = set()
+            self.collected_screens = 0
+            self.collected_full = False
+
+    def collect(self):
+        """Read the text on screen on this Mac and keep the new lines. No model call."""
+        if not self.follow:
+            return
+        if not browser_in_front():
+            self.set_status(NOT_IN_BROWSER)
+            return
+        view = self._glance()
+        lines = screen.read_text(BROWSERS, self.panel_id)
+        if lines is None:
+            self.set_status("Screen text could not be read on this Mac. Read this page still sends a picture.")
+            return
+        if view:
+            self.read_view = view
+        added = self._add_lines(lines)
+        with self.lock:
+            screens, full = self.collected_screens, self.collected_full
+        if full:
+            self.set_status("Collected all the text one send can hold. Press Send now.")
+        elif added:
+            self.set_status(
+                f"Collected {screens} screen{'s' if screens != 1 else ''}, {self._collected_words():,} words. "
+                "Press Send when you have covered the company."
+            )
+        else:
+            self.set_status("Nothing new on this screen.")
+
+    def clear_collected(self):
+        self._clear_collected()
+        self.set_status("Cleared the collected text.")
+        return self.snapshot()
+
+    # Sending to the model
+
+    def send(self):
         self.capturing = True
         self.error = None
-        self.status = "Reading the page…"
+        with self.lock:
+            screens = self.collected_screens
+        self.status = f"Reading {screens + 1} screens of text…" if screens else "Reading the page…"
         self.emit()
         hidden_for_shot = False
         updated_id = None
         try:
             wid = None if self.user_hidden else panel_window_number()
-            try:
-                image, digest = screen.capture_main_display(exclude_window_id=wid)
-            except DeskError:
-                if not wid:
-                    raise
-                set_panel_visible(False)
-                hidden_for_shot = True
-                time.sleep(0.25)
-                image, digest = screen.capture_main_display()
-            if source == "follow" and digest == self.last_hash:
-                self.status = "Same screen. Scroll, or open the next page."
-                return
+            view = screen.glance(wid)
+            lines = screen.read_text(BROWSERS, wid)
+            if lines:
+                self._add_lines(lines)
+            with self.lock:
+                text = "\n".join(self.collected)
             with self.store_lock:
                 prior = copy.deepcopy(self.store.current_item())
-            update = analyze.read_page(self.config, base64.b64encode(image).decode("ascii"), prior)
+            used_text = self._collected_words() >= MIN_TEXT_WORDS
+            if used_text:
+                update = analyze.read_text(self.config, text, prior)
+            else:
+                # Too little text to go on, such as a page that is mostly images: send a picture instead.
+                try:
+                    image, _ = screen.capture_main_display(exclude_window_id=wid)
+                except DeskError:
+                    if not wid:
+                        raise
+                    set_panel_visible(False)
+                    hidden_for_shot = True
+                    time.sleep(0.25)
+                    image, _ = screen.capture_main_display()
+                update = analyze.read_page(self.config, base64.b64encode(image).decode("ascii"), prior)
             with self.store_lock:
                 item = self.store.apply(update)
                 updated_id = item["id"]
                 company = item["company"]
             self.viewing = updated_id
-            self.last_hash = digest
+            self._clear_collected()
+            if view:
+                self.read_view = view
             self.error = None
             self.status = f"Updated {company}."
         except DeskError as err:
@@ -457,13 +553,54 @@ class Desk:
 
     # Follow and shortcuts
 
+    def _glance(self):
+        if self.user_hidden:
+            return screen.glance()
+        if self.panel_id is None:
+            self.panel_id = panel_window_number()
+        return screen.glance(self.panel_id)
+
     def follow_loop(self):
-        while not self.stop.wait(1):
-            if not self.follow or self.capturing:
+        """Collect the screen text when the page changes and then holds still. Nothing goes to the model."""
+        last = None
+        moved_at = None
+        first_change = None
+        away = False
+        timed_at = 0.0
+        while not self.stop.wait(GLANCE_SECONDS):
+            if not self.follow:
+                last = moved_at = first_change = None
+                away = False
                 continue
-            if time.time() - self.last_finished < FOLLOW_SECONDS:
+            if not browser_in_front():
+                if not away and not self.capturing:
+                    self.set_status(NOT_IN_BROWSER)
+                away = True
                 continue
-            self.request("follow")
+            away = False
+            view = self._glance()
+            if view is None:
+                if not self.capturing and time.time() - timed_at >= FOLLOW_SECONDS:
+                    timed_at = time.time()
+                    self.request("collect")
+                continue
+
+            now = time.time()
+            if last is not None and screen.changed(last, view):
+                moved_at = now
+            last = view
+            if self.read_view is not None and not screen.changed(self.read_view, view):
+                first_change = None
+                continue
+            if first_change is None:
+                first_change = now
+            if self.capturing:
+                continue
+            settled = moved_at is None or now - moved_at >= SETTLE_SECONDS
+            if settled or now - first_change >= MOVING_LIMIT_SECONDS:
+                self.read_view = view
+                moved_at = first_change = None
+                self.request("collect")
 
     def on_hotkey(self, name):
         now = time.time()
@@ -526,10 +663,14 @@ class Desk:
         if self.follow:
             self.user_hidden = False
             self.last_finished = 0
+            self.read_view = None
             set_panel_visible(True)
-            self.set_status("Following. Every 10 seconds, while a browser is in front, this reads the screen again.")
+            self.set_status(
+                "Following. Scroll or click and pause; the text on screen is collected here, free. "
+                "Press Send when you have covered the company."
+            )
         else:
-            self.set_status("Follow is off.")
+            self.set_status("Follow is off. Collected text stays until you send or clear it.")
         return self.snapshot()
 
     def hide_panel(self):
@@ -702,6 +843,9 @@ class Api:
 
     def save_company(self):
         return self.desk.save_company()
+
+    def clear_collected(self):
+        return self.desk.clear_collected()
 
     def reveal_csv(self):
         return self.desk.reveal_csv()

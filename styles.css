@@ -19,6 +19,7 @@
   --warn: #9a5b13;
   --warn-soft: #fbf0e1;
 
+  --display: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
   --sans: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --max: 1080px;
@@ -120,7 +121,15 @@ a { color: inherit; }
   border-bottom: 1px solid var(--rule);
 }
 .nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-.brand { font-weight: 600; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
+.brand {
+  font-family: var(--display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  text-decoration: none;
+}
 .nav-links { display: flex; gap: 1.75rem; }
 .nav-links a {
   display: inline-flex;

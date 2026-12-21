@@ -8,6 +8,8 @@ const followBtn = document.getElementById("follow");
 const hideBtn = document.getElementById("hide");
 const drag = document.getElementById("drag");
 const toast = document.getElementById("toast");
+const collected = document.getElementById("collected");
+const collectedCount = document.getElementById("collected-count");
 
 const FIT = {
   high: "High fit",
@@ -58,8 +60,12 @@ function when(iso) {
 function render(state) {
   if (!state) return;
   const busy = Boolean(state.busy);
+  const gathered = state.collected || { screens: 0, words: 0 };
   readBtn.disabled = busy;
-  readBtn.textContent = busy ? "Reading…" : "Read this page";
+  readBtn.textContent = busy ? "Reading…" : gathered.screens ? "Send" : "Read this page";
+  collected.hidden = !gathered.screens || busy;
+  collectedCount.textContent =
+    `Collected ${gathered.screens} screen${gathered.screens === 1 ? "" : "s"} · ${gathered.words.toLocaleString()} words`;
   followBtn.classList.toggle("on", Boolean(state.follow));
   followBtn.textContent = state.follow ? "Following" : "Follow";
   status.textContent = state.status || "";
@@ -114,8 +120,8 @@ function emptyHtml(error) {
       <p>Search for work that lives in documents: compliance, legal operations, credit admin, onboarding, claims, or Arabic operations. A post about retyping or reviewing paperwork is the signal.</p>
       <ol>
         <li>Open the job, then the company page, then the people, yourself. Keep that window on the main display, the one with the menu bar.</li>
-        <li>Press Read this page, or Cmd+Shift+C. The picture is the main display, and this panel is left out of it.</li>
-        <li>Read again after each page. Notes for that company stack up.</li>
+        <li>Turn on Follow. Each time you scroll or click and pause, the text on screen is collected on this Mac. Nothing is sent yet.</li>
+        <li>When you have covered the job, its description, and the About tab, press Send, or Cmd+Shift+C. That is the one model call.</li>
       </ol>
     </section>`;
 }
@@ -265,6 +271,7 @@ actions.addEventListener("click", (event) => {
 readBtn.addEventListener("click", () => call("read_page"));
 followBtn.addEventListener("click", () => call("toggle_follow"));
 hideBtn.addEventListener("click", () => call("hide_panel"));
+document.getElementById("clear").addEventListener("click", () => call("clear_collected"));
 document.getElementById("close").addEventListener("click", (event) => {
   event.currentTarget.disabled = true;
   call("quit");
