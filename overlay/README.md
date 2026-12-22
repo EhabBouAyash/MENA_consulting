@@ -31,11 +31,25 @@ Shortcuts, while the panel is running:
 
 Drag the heading to move the panel. It remembers where you left it.
 
+### Windows
+
+Needs Windows 10 (version 2004 or newer) or Windows 11, and Python 3 from python.org with "Add python.exe to PATH" ticked. Double-click `run.bat` in this folder, or run it from a terminal. The first launch installs the libraries into `.venv` and creates `.env`, the same as on a Mac.
+
+Windows does not ask for screen or keyboard permission. The shortcuts are Ctrl+Shift+C, Ctrl+Shift+F, and Ctrl+Shift+H. While the panel runs, Ctrl+Shift+C no longer opens Chrome's element inspector.
+
+Screen text is read by the OCR engine built into Windows, on your computer. English works out of the box. To read Arabic too, add Arabic under Settings → Time & language → Language & region, or run this once in PowerShell as administrator:
+
+```powershell
+Add-WindowsCapability -Online -Name "Language.OCR~~~ar-SA~0.0.1.0"
+```
+
+The panel hides itself from screen reads, so it never reads its own notes back. If text reading fails on a machine, Send falls back to sending a picture of the screen.
+
 ## How to use it
 
 Search for roles and companies that live in paperwork: compliance, legal operations, credit admin, onboarding, claims, Arabic operations. Turn on Follow, open a post, expand the description, and open the company's About tab (where the website is listed). Then press **Send**. Notes for that company accumulate.
 
-Follow does not call the model. Each time the page changes and then holds still for about a second, it reads the text in the browser window with macOS's own text recognition (English and Arabic), on your Mac, and keeps the lines it has not seen yet. The panel shows how many screens and words it has collected. **Send** (or Cmd+Shift+C) adds the current screen and sends all of it to the model as text in one request, then starts a fresh collection. **Clear** throws the collection away, for example if you moved to another company without sending. If there is almost no text on screen, such as a page that is mostly images, Send sends a picture instead. Without Follow, **Read this page** reads just the current screen.
+Follow does not call the model. Each time the page changes and then holds still for about a second, it reads the text in the browser window with the system's own text recognition (English and Arabic), on your computer, and keeps the lines it has not seen yet. The panel shows how many screens and words it has collected. **Send** (or Cmd+Shift+C) adds the current screen and sends all of it to the model as text in one request, then starts a fresh collection. **Clear** throws the collection away, for example if you moved to another company without sending. If there is almost no text on screen, such as a page that is mostly images, Send sends a picture instead. Without Follow, **Read this page** reads just the current screen.
 
 ## companies.csv
 
@@ -50,6 +64,9 @@ Each company has one row. If new facts turn up later, such as an email on the co
 ## Files
 
 - `app.py` runs the panel
+- `screen.py` takes screen pictures and reads screen text, using `screen_mac.py` or `screen_windows.py`
+- `system.py` handles the front app, clipboard, shortcuts, and panel visibility, using `system_mac.py` or `system_windows.py`; `winapi.py` holds the Windows calls both Windows files share
+- `run` starts the panel on a Mac, `run.bat` on Windows
 - `analyze.py` holds the model requests: screen reads, website reads, and the final CSV row
 - `website.py` reads a company's website
 - `notes.py` stores and merges company notes

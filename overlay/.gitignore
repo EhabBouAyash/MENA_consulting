@@ -5,3 +5,4 @@ companies.csv
 companies.csv.tmp
 __pycache__/
 *.pyc
+instructions.txt

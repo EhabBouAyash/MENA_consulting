@@ -27,6 +27,8 @@ const PAGE = {
 
 let lastPaint = "";
 let lastSaved = null;
+let shortcut = "Cmd+Shift";
+let platform = "mac";
 
 const SITE = {
   reading: () => "Reading the company website…",
@@ -59,6 +61,12 @@ function when(iso) {
 
 function render(state) {
   if (!state) return;
+  if (state.shortcut && state.shortcut !== shortcut) {
+    shortcut = state.shortcut;
+    document.querySelectorAll(".mod").forEach((el) => { el.textContent = shortcut; });
+    lastPaint = "";
+  }
+  if (state.platform) platform = state.platform;
   const busy = Boolean(state.busy);
   const gathered = state.collected || { screens: 0, words: 0 };
   readBtn.disabled = busy;
@@ -105,7 +113,7 @@ function actionButtons(error) {
   if (error.code === "no_key" || error.code === "auth") {
     return `<button type="button" data-action="reveal-env">Show the key file</button>`;
   }
-  if (error.code === "screen") {
+  if (error.code === "screen" && platform === "mac") {
     return `<button type="button" data-action="privacy-screen">Open Screen Recording settings</button>`;
   }
   return "";
@@ -119,9 +127,9 @@ function emptyHtml(error) {
     <section class="empty">
       <p>Search for work that lives in documents: compliance, legal operations, credit admin, onboarding, claims, or Arabic operations. A post about retyping or reviewing paperwork is the signal.</p>
       <ol>
-        <li>Open the job, then the company page, then the people, yourself. Keep that window on the main display, the one with the menu bar.</li>
-        <li>Turn on Follow. Each time you scroll or click and pause, the text on screen is collected on this Mac. Nothing is sent yet.</li>
-        <li>When you have covered the job, its description, and the About tab, press Send, or Cmd+Shift+C. That is the one model call.</li>
+        <li>Open the job, then the company page, then the people, yourself. Keep that window on the main display.</li>
+        <li>Turn on Follow. Each time you scroll or click and pause, the text on screen is collected on this computer. Nothing is sent yet.</li>
+        <li>When you have covered the job, its description, and the About tab, press Send, or ${esc(shortcut)}+C. That is the one model call.</li>
       </ol>
     </section>`;
 }

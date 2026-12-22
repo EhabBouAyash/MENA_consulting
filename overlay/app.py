@@ -1,22 +1,18 @@
 import base64
 import copy
 import json
-import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
-import AppKit
 import webview
-from AppKit import NSEvent, NSEventMaskKeyDown
-from Foundation import NSOperationQueue
-from PyObjCTools import AppHelper
 
 import analyze
 import export
 import notes
 import screen
+import system
 import website
 from config import COMPANIES_PATH, ENV_PATH, NOTES_PATH, WINDOW_PATH, load_config
 from errors import DeskError
@@ -32,26 +28,6 @@ NOT_IN_BROWSER = "Follow is on. Click the browser to keep collecting."
 # Below this, the screen text is too thin to read, so a picture is sent instead.
 MIN_TEXT_WORDS = 20
 HOTKEY_GAP = 0.4
-BROWSERS = {
-    "google chrome",
-    "chrome",
-    "safari",
-    "firefox",
-    "arc",
-    "brave browser",
-    "microsoft edge",
-    "edge",
-    "orion",
-    "vivaldi",
-    "dia",
-    "chromium",
-    "opera",
-    "zen browser",
-    "zen",
-}
-
-NS_COMMAND = 1 << 20
-NS_SHIFT = 1 << 17
 
 window = None
 
@@ -64,85 +40,12 @@ def in_background(fn, *args):
     threading.Thread(target=fn, args=args, daemon=True).start()
 
 
-def frontmost_name():
-    try:
-        from AppKit import NSWorkspace
-
-        app = NSWorkspace.sharedWorkspace().frontmostApplication()
-        if app is None:
-            return ""
-        return str(app.localizedName() or "")
-    except Exception:
-        return ""
-
-
-def browser_in_front():
-    return frontmost_name().strip().lower() in BROWSERS
-
-
-def copy_to_clipboard(text):
-    subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=False)
-
-
-def _panel_view():
-    from webview.platforms.cocoa import BrowserView
-
-    if window is None:
-        return None
-    return BrowserView.instances.get(window.uid)
-
-
-def run_on_main(fn):
-    if on_main_thread():
-        return fn()
-    done = threading.Event()
-    box = {}
-
-    def wrapped():
-        try:
-            box["value"] = fn()
-        except Exception as err:
-            box["error"] = err
-        finally:
-            done.set()
-
-    AppHelper.callAfter(wrapped)
-    done.wait(2)
-    if "error" in box:
-        raise box["error"]
-    return box.get("value")
-
-
 def panel_window_number():
-    def work():
-        view = _panel_view()
-        if view is None or view.window is None:
-            return None
-        number = int(view.window.windowNumber())
-        return number or None
-
-    try:
-        return run_on_main(work)
-    except Exception:
-        return None
+    return system.panel_id(window)
 
 
 def set_panel_visible(visible):
-    def work():
-        view = _panel_view()
-        if view is None or view.window is None:
-            return
-        native = view.window
-        if visible:
-            native.setLevel_(AppKit.NSStatusWindowLevel)
-            native.orderFrontRegardless()
-        else:
-            native.orderOut_(None)
-
-    try:
-        run_on_main(work)
-    except Exception as err:
-        print(f"client desk: {err}", file=sys.stderr)
+    system.set_panel_visible(window, visible)
 
 
 def load_window_box():
@@ -226,6 +129,8 @@ class Desk:
                 "saving": bool(viewing and viewing in self.saving),
                 "saved_tick": self.saved_tick,
                 "history": history[:20],
+                "platform": system.NAME,
+                "shortcut": system.SHORTCUT,
                 "collected": {"screens": self.collected_screens, "words": self._collected_words()},
             }
             return json.loads(json.dumps(snap, ensure_ascii=False))
@@ -319,16 +224,16 @@ class Desk:
             self.collected_full = False
 
     def collect(self):
-        """Read the text on screen on this Mac and keep the new lines. No model call."""
+        """Read the text on screen on this computer and keep the new lines. No model call."""
         if not self.follow:
             return
-        if not browser_in_front():
+        if not system.browser_in_front():
             self.set_status(NOT_IN_BROWSER)
             return
         view = self._glance()
-        lines = screen.read_text(BROWSERS, self.panel_id)
+        lines = screen.read_text(system.BROWSERS, self.panel_id)
         if lines is None:
-            self.set_status("Screen text could not be read on this Mac. Read this page still sends a picture.")
+            self.set_status("Screen text could not be read on this computer. Read this page still sends a picture.")
             return
         if view:
             self.read_view = view
@@ -364,7 +269,7 @@ class Desk:
         try:
             wid = None if self.user_hidden else panel_window_number()
             view = screen.glance(wid)
-            lines = screen.read_text(BROWSERS, wid)
+            lines = screen.read_text(system.BROWSERS, wid)
             if lines:
                 self._add_lines(lines)
             with self.lock:
@@ -572,7 +477,7 @@ class Desk:
                 last = moved_at = first_change = None
                 away = False
                 continue
-            if not browser_in_front():
+            if not system.browser_in_front():
                 if not away and not self.capturing:
                     self.set_status(NOT_IN_BROWSER)
                 away = True
@@ -615,42 +520,10 @@ class Desk:
             self.toggle_visible()
 
     def install_shortcuts(self):
-        keys = {"c": "read", "f": "follow", "h": "hide"}
-
-        def matched(event):
-            try:
-                flags = int(event.modifierFlags())
-                chars = str(event.charactersIgnoringModifiers() or "")
-            except Exception:
-                return None
-            if flags & NS_COMMAND and flags & NS_SHIFT and len(chars) == 1:
-                return keys.get(chars.lower())
-            return None
-
-        # These handlers run on the main thread. The work goes to a background
-        # thread so the panel can keep redrawing while it happens.
-        def watch(event):
-            name = matched(event)
-            if name:
-                in_background(self.on_hotkey, name)
-            return event
-
-        def watch_local(event):
-            name = matched(event)
-            if name:
-                in_background(self.on_hotkey, name)
-                return None
-            return event
-
-        def install():
-            try:
-                NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(NSEventMaskKeyDown, watch)
-                NSEvent.addLocalMonitorForEventsMatchingMask_handler_(NSEventMaskKeyDown, watch_local)
-            except Exception as err:
-                print(f"client desk shortcuts: {err}", file=sys.stderr)
-                in_background(self.set_status, "Keyboard shortcuts are unavailable. The buttons still work.")
-
-        NSOperationQueue.mainQueue().addOperationWithBlock_(install)
+        system.install_shortcuts(
+            self.on_hotkey,
+            lambda: self.set_status("Some keyboard shortcuts are unavailable. The buttons still work."),
+        )
 
     # Panel buttons
 
@@ -734,7 +607,7 @@ class Desk:
         if not text:
             self.set_status("There is no note to copy yet.")
             return self.snapshot()
-        copy_to_clipboard(text)
+        system.copy_to_clipboard(text)
         self.set_status("Copied the outreach message.")
         return self.snapshot()
 
@@ -744,13 +617,13 @@ class Desk:
         if not text:
             self.set_status("Nothing to copy yet.")
             return self.snapshot()
-        copy_to_clipboard(text)
+        system.copy_to_clipboard(text)
         self.set_status("Copied the briefing.")
         return self.snapshot()
 
     def reveal_csv(self):
         if COMPANIES_PATH.exists():
-            subprocess.run(["open", "-R", str(COMPANIES_PATH)], check=False)
+            system.reveal(COMPANIES_PATH)
         else:
             self.set_status("companies.csv is created when the first company is saved.")
         return self.snapshot()
@@ -759,18 +632,12 @@ class Desk:
         if not ENV_PATH.exists():
             example = ENV_PATH.with_name(".env.example")
             ENV_PATH.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
-        subprocess.run(["open", "-R", str(ENV_PATH)], check=False)
-        self.set_status("The key file is selected in Finder. Edit it, save, and relaunch.")
+        system.reveal(ENV_PATH)
+        self.set_status(f"The key file is selected in {system.FILE_MANAGER}. Edit it, save, and relaunch.")
         return self.snapshot()
 
     def open_privacy(self, pane):
-        urls = {
-            "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
-            "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-        }
-        url = urls.get(pane)
-        if url:
-            subprocess.run(["open", url], check=False)
+        system.open_privacy(pane)
         return self.snapshot()
 
     def quit(self):
@@ -893,6 +760,11 @@ def main():
 
     def on_start():
         desk.pos = place_window()
+        if not system.prepare_panel(window):
+            desk.set_status(
+                "This version of Windows cannot hide the panel from screen reads. "
+                "Keep the panel beside the browser, not on top of it."
+            )
         desk.install_shortcuts()
         in_background(desk.follow_loop)
 
