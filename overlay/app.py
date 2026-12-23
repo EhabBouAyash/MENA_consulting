@@ -233,7 +233,13 @@ class Desk:
         view = self._glance()
         lines = screen.read_text(system.BROWSERS, self.panel_id)
         if lines is None:
-            self.set_status("Screen text could not be read on this computer. Read this page still sends a picture.")
+            detail = getattr(screen, "last_error", lambda: "")()
+            extra = f" ({detail})" if detail else ""
+            self.set_status(
+                "Screen text could not be read on this computer"
+                + extra
+                + ". Read this page still sends a picture."
+            )
             return
         if view:
             self.read_view = view
@@ -547,10 +553,18 @@ class Desk:
         return self.snapshot()
 
     def hide_panel(self):
+        """Mark the panel hidden, answer the button, then hide. Hiding during the click can freeze Windows."""
         self.user_hidden = True
         self.follow = False
-        set_panel_visible(False)
+        self.status = f"Panel hidden. Press {system.SHORTCUT}+H to bring it back."
+        in_background(self._hide_when_idle)
         return self.snapshot()
+
+    def _hide_when_idle(self):
+        time.sleep(0.2)
+        if self.user_hidden:
+            set_panel_visible(False)
+            print(f"Client desk is hidden. Press {system.SHORTCUT}+H to show it again.", flush=True)
 
     def toggle_visible(self):
         if self.user_hidden:

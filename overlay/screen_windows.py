@@ -7,6 +7,8 @@ import asyncio
 import concurrent.futures
 import io
 import re
+import sys
+import traceback
 from hashlib import sha256
 
 from PIL import Image, ImageGrab
@@ -21,6 +23,11 @@ ARABIC = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
 # Windows OCR runs on one long-lived thread, so its COM setup never touches the panel's own thread.
 _ocr_thread = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="client-desk-ocr")
 _engines = None
+_last_error = ""
+
+
+def last_error():
+    return _last_error
 
 
 def _grab(box=None):
@@ -57,12 +64,23 @@ def read_text(owners=(), exclude_window_id=None):
     Reads the frontmost window of a program in `owners` (the browser) when one is on screen,
     otherwise the main display. Returns None when text recognition is unavailable.
     """
+    global _last_error
     try:
         hwnd = winapi.front_window_of(set(owners)) if owners else None
         box = winapi.window_box(hwnd) if hwnd else None
-        image = _grab(box) if box else _grab()
-        return _ocr_thread.submit(_read, image).result(timeout=30)
-    except Exception:
+        try:
+            image = _grab(box) if box else _grab()
+        except Exception:
+            image = _grab()
+        lines = _ocr_thread.submit(_read, image).result(timeout=30)
+        if lines is None:
+            _last_error = _last_error or "Windows text reading is not available."
+        else:
+            _last_error = ""
+        return lines
+    except Exception as err:
+        _last_error = str(err) or err.__class__.__name__
+        traceback.print_exc()
         return None
 
 
@@ -88,7 +106,7 @@ async def _recognize(engine, bitmap):
 
 
 def _read(image):
-    global _engines
+    global _engines, _last_error
     from winrt.windows.globalization import Language
     from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
     from winrt.windows.media.ocr import OcrEngine
@@ -97,6 +115,7 @@ def _read(image):
     if _engines is None:
         _engines = _make_engines(OcrEngine, Language)
     if not _engines:
+        _last_error = "Windows has no text-reading language installed. Add English in Language settings."
         return None
 
     # Windows OCR misses small print on standard-resolution screens; doubling the size helps.
@@ -107,11 +126,16 @@ def _read(image):
     if max(image.size) > limit:
         image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
         scale = 1
+    # Proven pywinrt path: RGBA bytes, and a list of ints on builds that reject raw bytes.
     image = image.convert("RGBA")
+    pixels = image.tobytes()
     writer = DataWriter()
-    writer.write_bytes(image.tobytes("raw", "BGRA"))
+    try:
+        writer.write_bytes(pixels)
+    except TypeError:
+        writer.write_bytes(list(pixels))
     bitmap = SoftwareBitmap.create_copy_from_buffer(
-        writer.detach_buffer(), BitmapPixelFormat.BGRA8, image.width, image.height
+        writer.detach_buffer(), BitmapPixelFormat.RGBA8, image.width, image.height
     )
 
     found = []

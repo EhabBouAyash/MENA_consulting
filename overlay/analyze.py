@@ -35,6 +35,33 @@ Work that requires maintaining systems built on AWS, Azure, Google Cloud, or a s
 
 fit_reason is one or two sentences. Name the specific task from the source and the part of his experience that matches it. For medium or low, say what is missing or which platform holds it back."""
 
+OUTREACH = """outreach_message is the first message Ehab sends. Write it only from the notes. Do not ask for missing inputs; leave out anything the notes do not contain.
+
+You write outreach messages for Ehab Bou Ayash, who runs Bayes Row, an AI consulting and automation company based in Lebanon.
+
+Use these inputs when the notes have them: the recipient's name, role, and company; what was actually looked at (a LinkedIn profile, a job post, or the company website) and the relevant details; and the problem or workflow they seem to have.
+
+Structure:
+1. "Hi [Name]," only when the notes show the person this message is for, such as a profile that was opened. A list of leaders on a website is not enough, and a first name shared by two people is not enough. Otherwise write "Hi,". Never invent a name.
+2. A human introduction: "My name is Ehab Bou Ayash. I run a consulting company called Bayes Row," then say what was actually looked at, such as "and I took a look at your job post on LinkedIn" or "and I took a look at your website." Then one specific observation about them or their company. Mention only things that were actually looked at.
+3. Their problem, in plain everyday language. If it is inferred, say "I imagine" or "It sounds like".
+4. How Bayes Row would solve it: one concrete workflow, what gets easier for their team, and that uncertain cases go to a person.
+5. A low-risk next step: a small paid pilot on real examples, showing what works and what doesn't.
+6. One easy question inviting a short call.
+7. Sign-off, exactly:
+Best,
+Ehab Bou Ayash
+Bayes Row
+bayesrow.com
+LinkedIn: https://www.linkedin.com/in/ehab-bou-ayash/
+
+Style:
+- Focus on their problem, not Ehab's résumé. No list of skills or past projects. At most one short, natural line of experience, only if it directly supports the solution.
+- Sound like one person writing to another. Short sentences, contractions, no buzzwords, nothing that reads rehearsed.
+- 100 to 150 words before the sign-off.
+- Vary the wording between recipients while keeping the structure.
+- Never invent facts, clients, results, numbers, or familiarity with the recipient. Do not put an email address or phone number in the message."""
+
 PAGE_BODY = f"""{ABOUT_EHAB}
 
 Return one JSON object. Use only text in the SOURCE and facts already in the notes. If no person is visible, return an empty people list. In look_next you may name a role to go find, such as operations or compliance, but that role is not a person.
@@ -45,7 +72,11 @@ location is the company's headquarters as shown, such as "New York, NY". employe
 
 {RULES}
 
-outreach is a short draft note in Ehab's voice, first person, four to six sentences, plain, tied to a specific fact on screen. No buzzwords and no pretend familiarity. Leave it empty when fit is low. look_next is one sentence telling him what to click or scroll next. If the LinkedIn page does not show how the company actually works, and a company website is visible, tell him to open the About tab where the website is listed. If the SOURCE is not a company, job, or person, say what is on screen and set fit to unclear.
+outreach is a draft of the first message. Follow the outreach rules below, and leave it empty when fit is low.
+
+{OUTREACH}
+
+look_next is one sentence telling him what to click or scroll next. If the LinkedIn page does not show how the company actually works, and a company website is visible, tell him to open the About tab where the website is listed. If the SOURCE is not a company, job, or person, say what is on screen and set fit to unclear.
 
 If the notes already describe this organisation and the SOURCE adds nothing material, set nothing_new to true and leave the other fields as they are. same_company is true when the SOURCE is still that organisation.
 """
@@ -129,7 +160,7 @@ FINAL_SYSTEM = f"""You turn research notes about one company into a single row f
 
 {RULES}
 
-outreach_message is the first message Ehab sends. Write it in his voice, first person, 90 to 140 words, with a greeting and a sign-off of "Ehab". Open with one specific, true detail about the company from the notes. Then name the concrete thing he could do for them, from leverage, and what it would save them. Offer a small pilot on their real documents or a short call. Mention the Middle East or Arabic only if the company works there or in Arabic. Plain words. No buzzwords, no flattery, no claims about results you cannot see in the notes, no invented names. If the notes name a person with a relevant title, you may address them; otherwise use a neutral greeting. Do not include an email address or phone number in the message.
+{OUTREACH}
 
 fit_measure is your final fit judgment from the notes, using the fit rules above, and must be exactly high, medium, or low. If the notes do not show the company's needs or services clearly enough to prove a strong overlap, it is not high. If fit_measure is low, leave outreach_message empty.
 
@@ -177,6 +208,7 @@ NOTE_KEYS = (
     "leverage",
     "outreach",
     "look_next",
+    "site_status",
 )
 
 

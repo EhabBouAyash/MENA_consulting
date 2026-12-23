@@ -13,6 +13,9 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
 DWMWA_CLOAKED = 14
 WDA_EXCLUDEFROMCAPTURE = 0x11
+SW_HIDE = 0
+SW_SHOW = 5
+SW_RESTORE = 9
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
@@ -27,6 +30,9 @@ user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
 user32.FindWindowW.restype = wintypes.HWND
 user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+user32.IsWindowVisible.restype = wintypes.BOOL
 user32.OpenClipboard.argtypes = [wintypes.HWND]
 user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
 user32.SetClipboardData.restype = wintypes.HANDLE
@@ -131,6 +137,20 @@ def front_window_of(owners, min_width=300, min_height=200):
 
 def find_window(title):
     return user32.FindWindowW(None, title) or None
+
+
+def hide_window(hwnd):
+    """Hide without going through the window toolkit, which can freeze a frameless panel."""
+    if hwnd:
+        user32.ShowWindow(hwnd, SW_HIDE)
+
+
+def show_window(hwnd):
+    if not hwnd:
+        return
+    user32.ShowWindow(hwnd, SW_RESTORE)
+    user32.ShowWindow(hwnd, SW_SHOW)
+    user32.SetForegroundWindow(hwnd)
 
 
 def exclude_from_capture(hwnd):

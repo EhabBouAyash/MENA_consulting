@@ -206,7 +206,7 @@ def apply_final(item, final):
     if item.get("fit") == "low":
         item["outreach"] = ""
     elif message:
-        item["outreach"] = message[:2000]
+        item["outreach"] = message[:2500]
     item["saved_sig"] = save_signature(item)
     item["saved_at"] = now_iso()
     return item
@@ -345,7 +345,7 @@ def _touch(item, update, light, source="screen"):
     item["people"] = merge_people(item.get("people"), update.get("people"))
     item["facts"] = merge_texts(item.get("facts"), update.get("facts"), 12, 240)
 
-    outreach = clip(update.get("outreach"), 1200)
+    outreach = clip(update.get("outreach"), 2000)
     if item["fit"] == "low":
         item["outreach"] = ""
     elif outreach:

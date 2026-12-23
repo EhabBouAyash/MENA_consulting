@@ -65,12 +65,17 @@ def panel_id(window):
 
 
 def prepare_panel(window):
-    """Leave the panel out of every screen capture, so its own text is never read back."""
+    """Keep a taskbar button, and leave the panel out of screen captures so it never reads itself."""
+    form = _form(window)
+    try:
+        if form is not None:
+            form.ShowInTaskbar = True
+    except Exception:
+        pass
     hwnd = panel_id(window)
     if winapi.exclude_from_capture(hwnd):
         return True
     # Some Windows builds only accept this from the thread that owns the window.
-    form = _form(window)
     try:
         from System import Action
 
@@ -82,12 +87,17 @@ def prepare_panel(window):
 
 
 def set_panel_visible(window, visible):
+    """Show or hide with the Windows API. pywebview's hide() waits on the UI thread and can freeze the panel."""
+    hwnd = panel_id(window)
     try:
         if visible:
-            window.show()
-            window.on_top = True
+            winapi.show_window(hwnd)
+            try:
+                window.on_top = True
+            except Exception:
+                pass
         else:
-            window.hide()
+            winapi.hide_window(hwnd)
     except Exception as err:
         print(f"client desk: {err}", file=sys.stderr)
 
