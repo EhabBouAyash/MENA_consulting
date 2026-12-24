@@ -115,7 +115,11 @@ class Desk:
                 for item_id in state["order"]
                 if item_id in items
             ]
-            viewing = self.viewing if self.viewing in items else state.get("current")
+            # viewing "" means the desk was emptied on purpose. Do not fall back to the last company.
+            if self.viewing == "":
+                viewing = None
+            else:
+                viewing = self.viewing if self.viewing in items else state.get("current")
             dossier = items.get(viewing) if viewing else None
             snap = {
                 "type": "state",
@@ -223,6 +227,25 @@ class Desk:
             self.collected_screens = 0
             self.collected_full = False
 
+    def _left_company(self, lines):
+        """True when this screen is a different company from the one the desk is showing."""
+        with self.store_lock:
+            item = self.store.current_item()
+        company = (item or {}).get("company") or ""
+        if not company or company == "Unknown company" or not lines:
+            return False
+        if notes.mentions_company(company, "\n".join(lines)):
+            return False
+        with self.lock:
+            collected = list(self.collected)
+        if not collected:
+            return True
+        current = {line.casefold() for line in lines if len(line) >= 12}
+        previous = {line.casefold() for line in collected if len(line) >= 12}
+        if not current:
+            return False
+        return len(current & previous) / len(current) < 0.35
+
     def collect(self):
         """Read the text on screen on this computer and keep the new lines. No model call."""
         if not self.follow:
@@ -243,6 +266,8 @@ class Desk:
             return
         if view:
             self.read_view = view
+        if self._left_company(lines):
+            self._clear_collected()
         added = self._add_lines(lines)
         with self.lock:
             screens, full = self.collected_screens, self.collected_full
@@ -261,6 +286,28 @@ class Desk:
         self.set_status("Cleared the collected text.")
         return self.snapshot()
 
+    def empty_queue(self):
+        """Drop the company on screen and its collected text. Earlier companies stay in the list."""
+        self.follow = False
+        self._clear_collected()
+        self.read_view = None
+        with self.store_lock:
+            item_id = self.viewing if self.viewing in self.store.state["items"] else self.store.state.get("current")
+            name = ""
+            if item_id and item_id in self.store.state["items"]:
+                name = self.store.state["items"][item_id].get("company") or ""
+                notes.drop_current(self.store.state, item_id)
+                self.store.save()
+            else:
+                self.store.state["current"] = None
+                self.store.save()
+        self.viewing = ""
+        if name:
+            self.status = f"Cleared {name}. Earlier companies are still listed below."
+        else:
+            self.status = "Queue is empty. Open the next job, then read the page."
+        return self.snapshot()
+
     # Sending to the model
 
     def send(self):
@@ -276,12 +323,19 @@ class Desk:
             wid = None if self.user_hidden else panel_window_number()
             view = screen.glance(wid)
             lines = screen.read_text(system.BROWSERS, wid)
+            switched = bool(lines) and self._left_company(lines)
+            if switched:
+                self._clear_collected()
             if lines:
                 self._add_lines(lines)
             with self.lock:
                 text = "\n".join(self.collected)
             with self.store_lock:
-                prior = copy.deepcopy(self.store.current_item())
+                prior = None if switched else copy.deepcopy(self.store.current_item())
+            # "Unknown company" is not a real employer. Old notes from a search page
+            # make the next read stay unknown even when a job is selected.
+            if prior and (prior.get("company") or "") in {"", "Unknown company"}:
+                prior = None
             used_text = self._collected_words() >= MIN_TEXT_WORDS
             if used_text:
                 update = analyze.read_text(self.config, text, prior)
@@ -727,6 +781,9 @@ class Api:
 
     def clear_collected(self):
         return self.desk.clear_collected()
+
+    def empty_queue(self):
+        return self.desk.empty_queue()
 
     def reveal_csv(self):
         return self.desk.reveal_csv()

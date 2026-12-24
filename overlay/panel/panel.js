@@ -105,7 +105,8 @@ function render(state) {
   });
   if (paintKey === lastPaint) return;
   lastPaint = paintKey;
-  main.innerHTML = dossier ? dossierHtml(dossier, state) : emptyHtml(state.error);
+  const earlier = !dossier && (state.history || []).length ? historyHtml(state) : "";
+  main.innerHTML = (dossier ? dossierHtml(dossier, state) : emptyHtml(state.error)) + earlier;
 }
 
 function actionButtons(error) {
@@ -280,6 +281,7 @@ readBtn.addEventListener("click", () => call("read_page"));
 followBtn.addEventListener("click", () => call("toggle_follow"));
 hideBtn.addEventListener("click", () => call("hide_panel"));
 document.getElementById("clear").addEventListener("click", () => call("clear_collected"));
+document.getElementById("empty").addEventListener("click", () => call("empty_queue"));
 document.getElementById("close").addEventListener("click", (event) => {
   event.currentTarget.disabled = true;
   call("quit");

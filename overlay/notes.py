@@ -62,6 +62,22 @@ def clean_company(name):
     return text
 
 
+def mentions_company(company, text):
+    """True when the company name, or its main word, appears in the text."""
+    blob = re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold())
+    name = re.sub(r"[^a-z0-9]+", " ", clean_company(company).casefold()).strip()
+    if not name or not blob:
+        return False
+    if name in blob:
+        return True
+    core = re.sub(r"\b(llc|inc|ltd|limited|corp|corporation|plc|sal|co|company)\b", " ", name)
+    core = re.sub(r"\s+", " ", core).strip()
+    if len(core) >= 4 and core in blob:
+        return True
+    words = [word for word in core.split() if len(word) >= 5]
+    return bool(words) and words[0] in blob.split()
+
+
 def same_org(left, right):
     a, b = slug(left), slug(right)
     if not a or not b:
@@ -380,8 +396,16 @@ def apply_update(state, update):
         raise ValueError("Update must be an object")
 
     current_id = state.get("current")
-    if as_bool(update.get("nothing_new")) and current_id in state["items"]:
-        return _touch(state["items"][current_id], update, light=True)
+    current = state["items"].get(current_id) if current_id else None
+    named = clean_company(update.get("company"))
+    # nothing_new only means the same company. A different name is a new company.
+    if (
+        as_bool(update.get("nothing_new"))
+        and current
+        and current.get("company") != "Unknown company"
+        and (not named or same_org(current["company"], named))
+    ):
+        return _touch(current, update, light=True)
 
     new_id, display, renaming = resolve_target(state, update)
     old_id = state.get("current")
@@ -436,6 +460,13 @@ def delete_item(state, item_id):
     if state.get("current") == item_id:
         state["current"] = state["order"][0] if state["order"] else None
     return state.get("current")
+
+
+def drop_current(state, item_id):
+    """Remove one company and leave the desk with no current company."""
+    state["items"].pop(item_id, None)
+    state["order"] = [i for i in state["order"] if i != item_id and i in state["items"]]
+    state["current"] = None
 
 
 def briefing_text(item):
@@ -631,6 +662,12 @@ def run_tests():
     _check(paused["look_next"] == "Scroll the About section.", paused["look_next"])
     _check(paused["reads"] == 2, paused["reads"])
 
+    switched = apply_update(state, {"nothing_new": True, "company": "Cedar Logistics", "fit": "medium"})
+    _check(switched["company"] == "Cedar Logistics", switched["company"])
+    _check(state["current"] == "cedar-logistics", state["current"])
+    _check(mentions_company("ClearCaptions, LLC", "ClearCaptions phone for hearing loss"), "name on screen")
+    _check(not mentions_company("ClearCaptions, LLC", "Bioscope AI longevity platform"), "other company")
+
     _check(not same_org("Al", "Al Ahli"), "short names must not glue unrelated companies together")
     _check(same_org("Acme", "Acme Inc"), "Acme and Acme Inc are the same organisation")
 
@@ -686,6 +723,9 @@ def run_tests():
     delete_item(state, "northwind-legal")
     _check("northwind-legal" not in state["items"], "delete should drop the record")
     _check(state["current"] == "acme-bank", state["current"])
+    drop_current(state, "acme-bank")
+    _check("acme-bank" not in state["items"] and state["current"] is None, state)
+    _check("cedar-logistics" in state["items"], "emptying the queue keeps earlier companies")
 
     store_path = Path(__file__).resolve().parent / "data" / "_test.json"
     store_path.parent.mkdir(parents=True, exist_ok=True)

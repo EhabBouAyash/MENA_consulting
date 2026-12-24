@@ -66,7 +66,7 @@ PAGE_BODY = f"""{ABOUT_EHAB}
 
 Return one JSON object. Use only text in the SOURCE and facts already in the notes. If no person is visible, return an empty people list. In look_next you may name a role to go find, such as operations or compliance, but that role is not a person.
 
-company is the organisation, never a person's name and never LinkedIn. On a profile, use the employer if it is visible, otherwise leave company empty. role is the job title on a job post, otherwise empty. website is the company's own site only when a URL is visible on screen. Leave it empty if you only see LinkedIn. Never invent a domain.
+company is the organisation, never a person's name and never LinkedIn. On a profile, use the employer if it is visible, otherwise leave company empty. role is the job title on a job post, otherwise empty. A LinkedIn job-search page still counts as a job post when one listing is selected: the company and title in the details pane, or the highlighted result, are the company and role. Do not leave company empty just because other job results are also visible. Leave company empty only when no single employer is selected. website is the company's own site only when a URL is visible on screen. Leave it empty if you only see LinkedIn. Never invent a domain.
 
 location is the company's headquarters as shown, such as "New York, NY". employees is the company size as written, such as "51-200 employees". email and phone only when written on screen.
 
@@ -76,9 +76,9 @@ outreach is a draft of the first message. Follow the outreach rules below, and l
 
 {OUTREACH}
 
-look_next is one sentence telling him what to click or scroll next. If the LinkedIn page does not show how the company actually works, and a company website is visible, tell him to open the About tab where the website is listed. If the SOURCE is not a company, job, or person, say what is on screen and set fit to unclear.
+look_next is one sentence telling him what to click or scroll next. If the LinkedIn page does not show how the company actually works, and a company website is visible, tell him to open the About tab where the website is listed. If the SOURCE is not a company, job, or person, and no single job is selected, say what is on screen and set fit to unclear.
 
-If the notes already describe this organisation and the SOURCE adds nothing material, set nothing_new to true and leave the other fields as they are. same_company is true when the SOURCE is still that organisation.
+The notes are from the company looked at before this read. If the SOURCE is a different organisation, ignore those notes: set same_company to false, nothing_new to false, and describe the organisation on screen. nothing_new may be true only when the SOURCE is still that same organisation and adds nothing material. same_company is true only when the SOURCE is still that organisation.
 """
 
 SCREEN_SYSTEM = (
@@ -218,7 +218,7 @@ def _notes_json(item):
 
 def _prior_text(prior):
     if not prior:
-        return "No notes yet. This is the first read."
+        return "No notes yet. This is the first read, or the screen is a different company from the last one."
     return "Notes so far:\n" + _notes_json(prior)
 
 
