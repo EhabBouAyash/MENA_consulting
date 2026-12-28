@@ -1,0 +1,33 @@
+#!/bin/zsh
+# Copies only the public website into the GitHub Pages repo and pushes it.
+# The overlay and everything else in this folder stay private.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+REPO="https://github.com/EhabBouAyash/bayesrow-site.git"
+DOMAIN="bayesrow.com"
+FILES=(index.html styles.css script.js ehab.jpg)
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+if git ls-remote --exit-code --heads "$REPO" main >/dev/null 2>&1; then
+  git clone --quiet --depth 1 "$REPO" "$WORK"
+else
+  git -C "$WORK" init --quiet -b main
+  git -C "$WORK" remote add origin "$REPO"
+fi
+
+cp "${FILES[@]}" "$WORK"/
+echo "$DOMAIN" > "$WORK/CNAME"
+touch "$WORK/.nojekyll"
+
+cd "$WORK"
+git add -A
+if git diff --cached --quiet; then
+  echo "The live site is already up to date."
+  exit 0
+fi
+git commit --quiet -m "Publish site $(date '+%Y-%m-%d %H:%M')"
+git push --quiet origin main
+echo "Published. $DOMAIN updates within a minute or two."

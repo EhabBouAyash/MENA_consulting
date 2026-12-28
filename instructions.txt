@@ -1,0 +1,9 @@
+- To modify the website and apply changes: apply changes, and run ./publish-site
+- To run overlay: 
+    1. On Mac: ./run
+    2. On Windows: run.bat
+- To email companies that have not been contacted yet:
+    1. On Mac, from the consulting folder: ./email_uncontacted
+    2. On Windows PowerShell, from the MENA_consulting folder: .\email_uncontacted.bat
+  It asks you to type send before anything goes out. After a successful send it marks contacted as yes.
+  Each person sets MAIL_FROM and MAIL_FROM_NAME in overlay/.env to their own name and bayesrow.com address.

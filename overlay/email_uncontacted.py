@@ -1,7 +1,8 @@
 """Email companies in companies.csv that have an address, a message, and contacted=no.
 
-Sends through Gmail's SMTP server, from ehab@bayesrow.com when that address is set up
-as "Send mail as" on the Gmail account. Marks contacted=yes only after a send succeeds.
+Sends through Gmail's SMTP server. The From name and address come from overlay/.env
+(MAIL_FROM_NAME and MAIL_FROM), so each person can send as themselves. Marks
+contacted=yes only after a send succeeds.
 """
 import smtplib
 import ssl
@@ -16,8 +17,6 @@ from export import read_rows, write_rows
 from notes import clean_email
 
 PAUSE_SECONDS = 8
-FROM_NAME = "Ehab Bou Ayash"
-DEFAULT_FROM = "ehab@bayesrow.com"
 
 
 def setting(name, default=""):
@@ -44,9 +43,9 @@ def subject_for(row):
     return f"A small pilot for {company}"
 
 
-def build_message(row, mail_from):
+def build_message(row, mail_from, from_name):
     message = EmailMessage()
-    message["From"] = formataddr((FROM_NAME, mail_from))
+    message["From"] = formataddr((from_name, mail_from))
     message["To"] = clean_email(row.get("email"))
     message["Subject"] = subject_for(row)
     message["Reply-To"] = mail_from
@@ -64,14 +63,16 @@ def connect():
     port = int(setting("SMTP_PORT", "587") or "587")
     user = setting("SMTP_USER")
     password = setting("SMTP_PASSWORD")
-    mail_from = setting("MAIL_FROM", DEFAULT_FROM) or DEFAULT_FROM
-    if not user or not password:
+    mail_from = setting("MAIL_FROM")
+    from_name = setting("MAIL_FROM_NAME")
+    if not user or not password or not mail_from or not from_name:
         raise SystemExit(
             "Add these lines to overlay/.env, save, and run again:\n"
             "  SMTP_USER=your Gmail address\n"
             "  SMTP_PASSWORD=the 16-character Google app password\n"
-            "  MAIL_FROM=ehab@bayesrow.com\n"
-            "SMTP_USER must be the real Gmail address, not ehab@bayesrow.com."
+            "  MAIL_FROM=your bayesrow.com address\n"
+            "  MAIL_FROM_NAME=your name\n"
+            "SMTP_USER must be the real Gmail address, not the bayesrow.com address."
         )
     if "@" not in parseaddr(mail_from)[1]:
         raise SystemExit("MAIL_FROM in overlay/.env is not an email address.")
@@ -80,7 +81,7 @@ def connect():
     smtp.starttls(context=ssl.create_default_context())
     smtp.ehlo()
     smtp.login(user, password)
-    return smtp, mail_from
+    return smtp, mail_from, from_name
 
 
 def plan(rows):
@@ -118,14 +119,14 @@ def main(argv):
             print("Cancelled. Nothing was sent.")
             return 0
 
-    smtp, mail_from = connect()
+    smtp, mail_from, from_name = connect()
     sent = 0
     try:
         for position, index in enumerate(send):
             row = rows[index]
             address = clean_email(row.get("email"))
             try:
-                send_one(smtp, build_message(row, mail_from))
+                send_one(smtp, build_message(row, mail_from, from_name))
             except smtplib.SMTPException as err:
                 print(f"Stopped at {row['company_name']} <{address}>: {err}")
                 print("Companies already sent are marked contacted. The rest were left unchanged.")

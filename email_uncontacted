@@ -1,0 +1,11 @@
+#!/bin/zsh
+# Emails companies in overlay/companies.csv that have not been contacted yet.
+set -euo pipefail
+cd "$(dirname "$0")/overlay"
+
+if [[ ! -x .venv/bin/python ]]; then
+  echo "Run ./run in overlay once first, so the Python environment exists."
+  exit 1
+fi
+
+exec .venv/bin/python email_uncontacted.py "$@"
